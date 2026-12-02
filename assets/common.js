@@ -155,7 +155,7 @@ function renderProductCard(product, watermarkText) {
 
   // 判斷是否為14天內新上架（顯示NEW緞帶）
   const fourteenDaysAgo = Date.now() - 14 * 24 * 60 * 60 * 1000;
-  const createdAt = product.createdAt?.toDate ? product.createdAt.toDate().getTime() : null;
+  const createdAt = getTimeMs(product.createdAt); // 走快取時 Timestamp 會變成純物件，統一用 getTimeMs 判斷
   const isNew = createdAt !== null && createdAt >= fourteenDaysAgo;
   const newRibbon = isNew && !soldOut ? `<div class="new-ribbon"></div>` : '';
   const videoBadge = product.video ? `<span class="pbadge" style="left:5px; right:auto; top:auto; bottom:5px; background:rgba(0,0,0,0.6)">${icon('video', 12)} 影片</span>` : '';
@@ -311,7 +311,7 @@ const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 
 // 商品是否為14天內新上架
 function isNewProduct(product) {
-  const createdAt = product.createdAt?.toDate ? product.createdAt.toDate().getTime() : null;
+  const createdAt = getTimeMs(product.createdAt); // 走快取時 Timestamp 會變成純物件，統一用 getTimeMs 判斷
   return createdAt !== null && createdAt >= (Date.now() - FOURTEEN_DAYS_MS);
 }
 
@@ -320,8 +320,8 @@ function filterAndSortNewProducts(products) {
   return products
     .filter(isNewProduct)
     .sort((a, b) => {
-      const ta = a.createdAt?.toDate ? a.createdAt.toDate().getTime() : 0;
-      const tb = b.createdAt?.toDate ? b.createdAt.toDate().getTime() : 0;
+      const ta = getTimeMs(a.createdAt) ?? 0;
+      const tb = getTimeMs(b.createdAt) ?? 0;
       return tb - ta;
     });
 }
