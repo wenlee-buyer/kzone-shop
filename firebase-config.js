@@ -352,6 +352,28 @@ async function fetchTagsCached() {
 }
 
 // 取得商品的所有來源分類ID（相容新格式 categoryIds 陣列與舊格式 categoryId 字串）
+// 把各種形狀的「時間欄位」統一換算成毫秒數，取不到就回傳 null。
+//
+// ⚠ 這個函式是為了修一個很難發現的問題：
+// 前台為了省 Firestore 讀取額度，會把商品目錄快取在瀏覽器的 sessionStorage 裡，
+// 而存進去是用 JSON 格式。Firestore 的時間欄位（Timestamp）經過 JSON 轉換之後，
+// 會變成單純的 { seconds, nanoseconds } 物件，.toDate() 這個方法就不見了。
+// 結果就是：第一次開網頁正常，之後走快取時「最新上架」會變成空的、NEW 緞帶也消失，
+// 因為判斷新品的程式碼找不到 .toDate() 就當作「沒有上架時間」。
+// 所以這裡四種形狀都要能接受：Timestamp、JSON 還原後的物件、Date、以及時間字串/數字。
+function getTimeMs(value) {
+  if (!value) return null;
+  if (typeof value.toDate === 'function') return value.toDate().getTime();      // Firestore Timestamp
+  if (typeof value.seconds === 'number') return value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1e6); // 走過 JSON 的 Timestamp
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') {
+    const t = new Date(value).getTime();
+    return isNaN(t) ? null : t;
+  }
+  return null;
+}
+
 function getProductCategoryIds(product) {
   if (product.categoryIds && Array.isArray(product.categoryIds)) {
     return product.categoryIds;
