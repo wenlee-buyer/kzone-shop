@@ -515,6 +515,34 @@ async function validateCartStock(cartItems) {
   return problems.length > 0 ? problems : null;
 }
 
+// 購物車裡存的是「加入當下」的價格。特價結束（或調價）後，客人瀏覽器裡的舊價格不會自動更新，
+// 結帳就會用到過期價格。這裡用資料庫最新商品資料重算每一行的價格，回傳有變動的項目。
+// 讀取失敗或商品已不存在時，該行維持原樣（不阻擋結帳）。
+async function refreshCartPrices() {
+  const cart = getCart();
+  if (cart.length === 0) return [];
+  const productIds = [...new Set(cart.map(i => i.productId))];
+  const fresh = {};
+  for (const pid of productIds) {
+    try {
+      const doc = await db.collection(COL.PRODUCTS).doc(pid).get();
+      if (doc.exists) fresh[pid] = { id: doc.id, ...doc.data() };
+    } catch (e) { /* 讀取失敗就沿用購物車內的價格 */ }
+  }
+  const changes = [];
+  for (const item of cart) {
+    const p = fresh[item.productId];
+    if (!p) continue;
+    const newPrice = getEffectivePrice(p, item.style || null).price;
+    if (typeof newPrice === 'number' && !isNaN(newPrice) && newPrice !== Number(item.price)) {
+      changes.push({ name: item.name, style: item.style, oldPrice: item.price, newPrice });
+      item.price = newPrice;
+    }
+  }
+  if (changes.length > 0) saveCart(cart);
+  return changes;
+}
+
 function addToCart(item) {
   const cart = getCart();
   const existing = cart.find(c => c.productId === item.productId && c.style === item.style);

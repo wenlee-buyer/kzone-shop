@@ -12,7 +12,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>購物車｜K.Zone 日韓代購</title>
-<link rel="stylesheet" href="style.css?v=20261202">
+<link rel="stylesheet" href="style.css?v=20261211">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <style>
@@ -61,10 +61,10 @@
 </div>
 
 
-<script src="firebase-config.js?v=20261202"></script>
-<script src="assets/icons.js?v=20261202"></script>
-<script src="assets/illustrations.js?v=20261202"></script>
-<script src="assets/common.js?v=20261202"></script>
+<script src="firebase-config.js?v=20261211"></script>
+<script src="assets/icons.js?v=20261211"></script>
+<script src="assets/illustrations.js?v=20261211"></script>
+<script src="assets/common.js?v=20261211"></script>
 <script>document.addEventListener("DOMContentLoaded", () => renderStaticIcons());</script>
 <script>
 let settings = {};
@@ -73,6 +73,13 @@ let appliedCoupon = null; // { code, discountType, discountValue } 或 null；�
 async function init() {
   settings = await getSettings();
   render();
+  // 先用舊價格畫出畫面，背景對照最新價格；有變動就更新並提醒
+  refreshCartPrices().then(changes => {
+    if (changes.length > 0) {
+      render();
+      showToast('部分商品價格已更新為目前售價，請確認金額');
+    }
+  }).catch(() => {});
 }
 
 function render() {
@@ -371,6 +378,17 @@ async function submitCvsOrder(cart, lineName, subtotal, shipping, overlay, hasPr
   btn.textContent = '驗證庫存中...';
 
   try {
+    // 送出前最後一次核對價格：特價若已結束，不能用客人購物車裡的舊價格成單
+    btn.textContent = '核對價格中...';
+    const priceChanges = await refreshCartPrices();
+    if (priceChanges.length > 0) {
+      overlay.remove();
+      render();
+      showToast(`價格已更新：${priceChanges[0].name} 現為 NT$${priceChanges[0].newPrice}，請確認後再送出`);
+      return;
+    }
+    btn.textContent = '驗證庫存中...';
+
     // 結帳前最終庫存驗證
     const stockProblems = await validateCartStock(cart);
     if (stockProblems) {
